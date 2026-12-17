@@ -41,6 +41,7 @@
     - `socks5h://user:password@proxy.example.com:1080`
     - `http://user:password@proxy.example.com:8080`
   - **В Docker:** если прокси запущен прямо на вашем компьютере/сервере (на `127.0.0.1`), внутри контейнера обращайтесь к нему по адресу `host.docker.internal`, например `socks5h://host.docker.internal:1080` (прокси должен слушать на `0.0.0.0` или на интерфейсе `docker0`).
+- **Прозрачный прокси (Xray / tproxy на Linux):** если на сервере трафик пользователя `vk2tg` к подсетям Telegram уже заворачивается в Xray через nftables/iptables, `TG_PROXY` можно оставить пустым — в `vk2tg.service` и `vk2tg@.service` уже указан порядок `After=network-online.target xray.service` (если службы `xray.service` нет, systemd её просто игнорирует).
 
 ---
 

@@ -1,6 +1,7 @@
 [Unit]
 Description=VK and MAX to Telegram bridge
-After=network-online.target
+# xray.service — опциональный порядок запуска при прозрачном проксировании Telegram (если службы нет, systemd её игнорирует)
+After=network-online.target xray.service
 Wants=network-online.target
 ConditionPathExists=/etc/vk2tg.env
 

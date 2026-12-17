@@ -2,7 +2,8 @@
 Description=VK to Telegram bridge for %i (VK only)
 # Отдельная копия моста для другого пользователя: свой бот, своя группа, своя БД.
 # Создаётся командой `vk2tg add <имя>`, подключение пользователь проходит сам в личке со своим ботом.
-After=network-online.target
+# xray.service — опциональный порядок запуска при прозрачном проксировании Telegram (если службы нет, systemd её игнорирует)
+After=network-online.target xray.service
 Wants=network-online.target
 ConditionPathExists=/opt/vk2tg/data/u/%i/env
 
