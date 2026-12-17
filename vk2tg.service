@@ -1,0 +1,28 @@
+[Unit]
+Description=VK and MAX to Telegram bridge
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/vk2tg.env
+
+[Service]
+User=vk2tg
+Group=vk2tg
+WorkingDirectory=/opt/vk2tg
+EnvironmentFile=/etc/vk2tg.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/vk2tg/venv/bin/python -m app.main
+Restart=always
+RestartSec=10
+# 2 — ошибка в /etc/vk2tg.env: перезапуск не поможет, ждём `vk2tg setup`
+RestartPreventExitStatus=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/vk2tg/data
+# опциональные каталоги для экспорта расписания и .ics-подписки («-» — игнорировать, если каталога нет)
+ReadWritePaths=-/var/lib/vk2tg-rasp
+ReadWritePaths=-/var/lib/vk2tg-cal
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

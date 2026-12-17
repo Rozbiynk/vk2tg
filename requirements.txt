@@ -1,0 +1,4 @@
+vk_api==11.10.1
+requests[socks]==2.34.2
+pillow==12.3.0
+maxapi-python==2.4.1

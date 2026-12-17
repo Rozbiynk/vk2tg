@@ -1,0 +1,94 @@
+#!/bin/sh
+# vk2tg — управление мостом ВКонтакте и MAX ⇄ Telegram. Код: /opt/vk2tg, настройки: /etc/vk2tg.env, БД: /opt/vk2tg/data
+# Дополнительные копии (только ВК): vk2tg@<имя>, настройки и БД — /opt/vk2tg/data/u/<имя>/ (vk2tg add, vk2tg -u <имя> …)
+APP=/opt/vk2tg
+UDIR=$APP/data/u
+UNIT=vk2tg
+DB=$APP/data/vk2tg.db
+ENVF=
+# /opt/vk2tg/data — 700 vk2tg: от обычного пользователя внутрь не заглянуть, проверки — через sudo
+has() { sudo test -f "$1"; }
+if [ "$1" = "-u" ]; then
+  INST=$2; shift 2
+  case "$INST" in ''|*[!a-z0-9-]*) echo "имя копии: латиница, цифры, дефис (например alice)"; exit 2 ;; esac
+  has "$UDIR/$INST/env" || { echo "копии $INST нет (vk2tg users — список)"; exit 1; }
+  UNIT="vk2tg@$INST"; DB="$UDIR/$INST/vk2tg.db"; ENVF="$UDIR/$INST/env"
+fi
+py() {
+  if [ -n "$ENVF" ]; then
+    (cd "$APP" && sudo -u vk2tg env VK2TG_ENV="$ENVF" DB_PATH="$DB" "$APP/venv/bin/python" -m app.main "$@")
+  else
+    (cd "$APP" && sudo -u vk2tg "$APP/venv/bin/python" -m app.main "$@")
+  fi
+}
+main_only() { [ -z "$ENVF" ] || { echo "для отдельных копий это не нужно: подключение и токен ВК — в личке с их ботом"; exit 2; }; }
+
+case "${1:-help}" in
+  add)      # новая копия для другого пользователя: vk2tg add <имя>
+    INST=$2
+    case "$INST" in ''|*[!a-z0-9-]*) echo "vk2tg add <имя> — латиница, цифры, дефис (например alice)"; exit 2 ;; esac
+    ! has "$UDIR/$INST/env" || { echo "копия $INST уже есть: vk2tg -u $INST link"; exit 1; }
+    sudo install -d -o vk2tg -g vk2tg -m 700 "$UDIR" "$UDIR/$INST"
+    ENVF="$UDIR/$INST/env"; DB="$UDIR/$INST/vk2tg.db"
+    echo "Создайте бота в @BotFather (/newbot, например «ВК $INST»), токен — сюда."
+    if py --add; then
+      sudo systemctl enable --now "vk2tg@$INST"
+      echo "Служба vk2tg@$INST запущена — отправьте ссылку пользователю, дальше бот всё объяснит сам."
+    else
+      has "$ENVF" || sudo rmdir "$UDIR/$INST" 2>/dev/null; exit 1
+    fi ;;
+  users)    # дополнительные копии
+    sudo ls "$UDIR" 2>/dev/null | while read -r n; do
+      has "$UDIR/$n/env" || continue
+      printf '%-16s %s\n' "$n" "$(systemctl is-active "vk2tg@$n" 2>/dev/null)"
+    done ;;
+  link)     [ -n "$ENVF" ] || { echo "vk2tg -u <имя> link"; exit 2; }; py --link ;;
+  cal)      py --cal ;;   # ссылка-подписка на календарь смен (если включён)
+  remove)   # удалить копию вместе с токенами и БД
+    [ -n "$ENVF" ] || { echo "vk2tg -u <имя> remove"; exit 2; }
+    printf 'Удалить копию %s (токен ВК, бот, БД) насовсем? [y/N] ' "$INST"; read -r ans
+    [ "$ans" = y ] || [ "$ans" = д ] || exit 1
+    sudo systemctl disable --now "vk2tg@$INST" && sudo rm -rf "${UDIR:?}/$INST" && echo "удалено" ;;
+  setup)    # первичная настройка: прокси, токены, поиск группы, проверка
+    main_only
+    was=$(systemctl is-active vk2tg 2>/dev/null)
+    sudo systemctl stop vk2tg 2>/dev/null
+    py --setup; rc=$?
+    if [ $rc -eq 0 ] || [ "$was" = active ]; then sudo systemctl enable --now vk2tg && sudo systemctl restart vk2tg; fi
+    exit $rc ;;
+  vk-token) main_only; py --set-token vk && sudo systemctl restart vk2tg ;;
+  tg-token) main_only; sudo systemctl stop vk2tg; py --set-token tg; sudo systemctl start vk2tg ;;
+  max-login) # вход в MAX по SMS; служба на это время остановлена (одна сессия — одно соединение)
+    main_only; sudo systemctl stop vk2tg; py --max-login; rc=$?; sudo systemctl start vk2tg; exit $rc ;;
+  check)    py --check ;;
+  status)   systemctl status "$UNIT" --no-pager ;;
+  logs)     journalctl -u "$UNIT" -n "${2:-100}" --no-pager ;;
+  follow)   journalctl -u "$UNIT" -f ;;
+  restart)  sudo systemctl restart "$UNIT" ;;
+  backup)   # согласованная копия БД (работает и на ходу, WAL)
+    dir=/var/backups/vk2tg; sudo install -d -m 700 "$dir"
+    f="$dir/${INST:-vk2tg}-$(date +%Y%m%d-%H%M%S).db"
+    sudo sqlite3 "$DB" ".backup '$f'" && echo "$f" ;;
+  rasp-sync) main_only; py --rasp-sync ;;   # подтянуть последние расписания из ВК (если включено)
+  test)     (cd "$APP" && sudo -u vk2tg "$APP/venv/bin/python" -m pytest -q -p no:cacheprovider tests) ;;
+  *) cat <<'H'
+vk2tg setup     первичная настройка (прокси, токены, группа) и запуск
+vk2tg vk-token  заменить токен ВК и перезапустить
+vk2tg tg-token  заменить токен бота
+vk2tg max-login войти в MAX по SMS (и паролю 2FA) и перезапустить
+vk2tg check     проверить доступ к Telegram, ВК и MAX
+vk2tg status    состояние службы
+vk2tg logs [N]  последние N строк журнала (follow — следить)
+vk2tg restart   перезапустить
+vk2tg backup    копия БД в /var/backups/vk2tg
+vk2tg test      тесты (без сети)
+
+Дополнительные копии для других пользователей (только ВК, свой бот у каждого):
+vk2tg add <имя>             новая копия: токен бота → ссылка, дальше пользователь всё делает в боте
+vk2tg users                 список копий
+vk2tg -u <имя> link         ссылка привязки ещё раз
+vk2tg -u <имя> status|logs|follow|restart|check|backup
+vk2tg -u <имя> remove       удалить копию (токены и БД)
+H
+  ;;
+esac

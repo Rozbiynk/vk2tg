@@ -1,0 +1,33 @@
+[Unit]
+Description=VK to Telegram bridge for %i (VK only)
+# Отдельная копия моста для другого пользователя: свой бот, своя группа, своя БД.
+# Создаётся командой `vk2tg add <имя>`, подключение пользователь проходит сам в личке со своим ботом.
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/vk2tg/data/u/%i/env
+
+[Service]
+User=vk2tg
+Group=vk2tg
+WorkingDirectory=/opt/vk2tg
+Environment=VK2TG_ENV=/opt/vk2tg/data/u/%i/env DB_PATH=/opt/vk2tg/data/u/%i/vk2tg.db
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/opt/vk2tg/data/u/%i/env
+ExecStart=/opt/vk2tg/venv/bin/python -m app.main
+Restart=always
+RestartSec=10
+RestartPreventExitStatus=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+# из /opt/vk2tg/data видна только своя папка: БД и сессии основного моста и других копий недоступны
+TemporaryFileSystem=/opt/vk2tg/data:ro
+BindPaths=/opt/vk2tg/data/u/%i
+InaccessiblePaths=-/etc/vk2tg.env
+# опциональный каталог для .ics-подписки («-» — игнорировать, если каталога нет)
+ReadWritePaths=-/var/lib/vk2tg-cal
+PrivateTmp=true
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

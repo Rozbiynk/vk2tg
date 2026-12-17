@@ -1,0 +1,17 @@
+services:
+  vk2tg:
+    build: .
+    container_name: vk2tg
+    restart: unless-stopped
+    volumes:
+      - vk2tg-data:/data
+    # Позволяет обращаться к прокси на хосте как host.docker.internal (Linux/macOS/Windows)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Если хотите задавать настройки через файл .env вместо интерактивного --setup,
+    # скопируйте .env.example в .env и раскомментируйте две строки ниже:
+    # env_file:
+    #   - .env
+
+volumes:
+  vk2tg-data:
